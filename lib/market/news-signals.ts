@@ -7,6 +7,8 @@
  * about the price, not news about the business.
  */
 
+import { IS_PERSONAL_INSTANCE } from "@/lib/config"
+
 export type SignalTone = "warning" | "plus"
 
 export interface NewsSignal {
@@ -74,8 +76,9 @@ const RULES: Rule[] = [
     tone: "warning",
     isSerious: true,
     label: "Fraud or accounting concerns",
-    meaning:
-      "If the accounts can't be trusted, no other number about the company can be either. Wait for an independent report before buying, however cheap it looks.",
+    meaning: IS_PERSONAL_INSTANCE
+      ? "If the accounts can't be trusted, no other number about the company can be either. Wait for an independent report before buying, however cheap it looks."
+      : "If the accounts can't be trusted, no other number about the company can be either, until an independent report is out.",
     pattern: words(
       "frauds?\\b|scam\\b|forged|forgery|embezzl|siphon|diversion of funds|money[- ]laundering|misappropriat|falsif|cooked books|(?:accounting|financial) (?:irregularit|lapse|discrepanc|fraud)|forensic (?:audit|review|probe)|whistle-?blower|insider[- ]trading"
     ),

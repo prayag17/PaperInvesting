@@ -1,5 +1,11 @@
 # PaperInvesting
 
+> **For educational purposes only.** PaperInvesting is not registered with the
+> Securities and Exchange Board of India (SEBI) as an investment adviser or
+> research analyst. Nothing in this project is investment advice or a
+> recommendation to buy, sell or hold any security. See
+> [Disclaimer](#disclaimer).
+
 Prices, movers and charts for stocks listed in India. Built with Next.js 16,
 shadcn/ui, TanStack Query and TradingView's
 [Lightweight Charts](https://github.com/tradingview/lightweight-charts).
@@ -26,8 +32,34 @@ it doesn't cover show their initials.
 | `app/api/`           | Exposes those reads over HTTP                                         |
 | `lib/market/queries` | TanStack Query options that poll the API from the browser             |
 
-Pages render on the server with the data already in place, then refresh in the
-browser every 15 seconds while the market is open (every minute for the chart).
+Pages render on the server with the data already in place.
+
+## Public and personal instances
+
+By default the app runs as a **public, educational instance**. SEBI's rule for
+educational platforms (circular of 8 May 2026, in force from 1 July 2026) asks
+that market prices be at least 30 days old, so:
+
+- every price, index, chart, mover, screener row and big trade is as of the
+  close of the latest session at least 30 days ago (`lib/market/delay.ts`).
+  Figures worked out from the price, like market cap and P/E, are scaled to
+  that price.
+- wording that reads like advice is replaced: no analysts' ratings or price
+  targets, no "what has to go right" return calculator, no screens that go by
+  the share price, and the valuation page compares P/Es without calling a
+  stock cheap or expensive.
+
+For a **private, self-hosted instance** that only you use, set this before
+`pnpm dev` or `pnpm build` (see `.env.example`):
+
+```bash
+NEXT_PUBLIC_PERSONAL_INSTANCE=true
+```
+
+That brings back live prices, refreshed in the browser every 5 seconds while
+the market is open, with the chart's last candle moving with each price, and
+the full wording. It's read at build time, so rebuild after changing it, and
+never set it on an instance that others can reach.
 
 ## Market hours
 
@@ -153,3 +185,26 @@ before you put this app in front of the public.
 The NSE only lists the latest day of block and bulk deals, so `.data/` fills up
 on the days the app is used. It needs a disk that keeps files: where there is
 none, as on most serverless hosts, the app works but has no history of deals.
+
+## Disclaimer
+
+This project is made only for educational purposes. Its author is not
+registered with SEBI as an investment adviser under the SEBI (Investment
+Advisers) Regulations, 2013, or as a research analyst under the SEBI (Research
+Analysts) Regulations, 2014. Nothing the app shows, including screens, signals,
+valuations and lists of companies, is investment, financial, tax or legal
+advice, or an offer or recommendation to buy, sell or hold any security.
+
+Investments in the securities market are subject to market risks. Market data
+comes from third parties and can be delayed, incomplete or wrong. The software
+is provided as is, without any warranty, and the author is not liable for any
+loss that comes from using it. The app shows the full text at `/disclaimer`.
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md). You may use, study, change and
+share this software for noncommercial purposes only: personal study, research,
+hobby projects, and use by charities, schools and public bodies. You may not
+use it, or anything built from it, to make money, such as selling it, running
+it as a paid or ad-supported service, or using it in a business. For commercial
+use, ask the author for a separate license.

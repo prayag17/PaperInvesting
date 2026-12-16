@@ -11,6 +11,7 @@ import {
   getValuationHref,
 } from "@/lib/market/symbol"
 import { cn } from "@/lib/utils"
+import { IS_PERSONAL_INSTANCE } from "@/lib/config"
 
 export function StockNav({ symbol }: { symbol: string }) {
   const segment = useSelectedLayoutSegment()
@@ -35,7 +36,7 @@ export function StockNav({ symbol }: { symbol: string }) {
       segment: "financials",
     },
     {
-      label: "Is it expensive?",
+      label: IS_PERSONAL_INSTANCE ? "Is it expensive?" : "Valuation",
       href: getValuationHref(symbol),
       segment: "valuation",
     },

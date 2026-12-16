@@ -25,6 +25,7 @@ import { indicesQuery } from "@/lib/market/queries"
 import { cn } from "@/lib/utils"
 
 import { MarketSkyline } from "./market-skyline"
+import { IS_DELAYED } from "@/lib/config"
 
 const SESSION_STYLES: Record<SessionId, { name: string; className: string }> = {
   preOpen: { name: "Pre-open", className: "bg-chart-1" },
@@ -74,10 +75,11 @@ export function MarketBanner({ renderedAt }: { renderedAt: number }) {
   // Not a suspense query: the clock works without Yahoo.
   const { data, dataUpdatedAt } = useQuery(indicesQuery)
   const lastTradeAt = data?.updatedAt ?? 0
-  const status = getMarketStatus(now, {
-    lastTradeAt,
-    checkedAt: dataUpdatedAt / 1000,
-  })
+  // Delayed prices say nothing about whether there's trading today.
+  const status = getMarketStatus(
+    now,
+    IS_DELAYED ? undefined : { lastTradeAt, checkedAt: dataUpdatedAt / 1000 }
+  )
   const { state, start, end, changesAt, nextHoliday } = status
   const progress = (now - start) / (end - start)
   const isClosed = state === "closed"

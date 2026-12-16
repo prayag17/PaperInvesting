@@ -1,3 +1,4 @@
+import { IS_PERSONAL_INSTANCE } from "@/lib/config"
 import type { ScreenerFilter } from "@/lib/yahoo/types"
 
 import type { TermId } from "./glossary"
@@ -48,8 +49,9 @@ export const IDEAS = {
     title: "Solid businesses",
     summary:
       "They earn well on what they have, keep a good part of every sale and owe little. Companies like these can grow from their own profit.",
-    caution:
-      "Good companies are rarely a secret, so many of these are expensive. Check the price against the industry before you buy.",
+    caution: IS_PERSONAL_INSTANCE
+      ? "Good companies are rarely a secret, so many of these are expensive. Check the price against the industry before you buy."
+      : "Good companies are rarely a secret, so many of these have high P/Es. A good business and a good price are separate questions.",
     rules: [
       highReturn,
       lowDebt,
@@ -177,10 +179,18 @@ export const IDEAS = {
 
 export type IdeaId = keyof typeof IDEAS
 
+/**
+ * The ones that go by the share price judge whether it's a good time to buy,
+ * so they're for private use only.
+ */
+export const SHOWN_IDEAS: IdeaId[] = IS_PERSONAL_INSTANCE
+  ? (Object.keys(IDEAS) as IdeaId[])
+  : ["steady", "growing", "dividends"]
+
 export const DEFAULT_IDEA: IdeaId = "steady"
 
 export function parseIdea(value: unknown): IdeaId {
-  return typeof value === "string" && Object.hasOwn(IDEAS, value)
+  return typeof value === "string" && SHOWN_IDEAS.includes(value as IdeaId)
     ? (value as IdeaId)
     : DEFAULT_IDEA
 }

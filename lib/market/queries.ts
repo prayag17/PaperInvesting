@@ -17,7 +17,7 @@ import type {
  */
 
 const SECOND = 1000
-const LIVE_INTERVAL = 15 * SECOND
+const LIVE_INTERVAL = 5 * SECOND
 // Slow, but enough for a page that's left open to notice the market opening.
 const IDLE_INTERVAL = 5 * 60 * SECOND
 

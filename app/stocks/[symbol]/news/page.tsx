@@ -27,10 +27,13 @@ import { getCurrentTime } from "@/lib/market/calendar"
 import { getQuote } from "@/lib/market/data"
 import { getStockNews } from "@/lib/market/news"
 import { getTicker, parseSymbol } from "@/lib/market/symbol"
+import { IS_PERSONAL_INSTANCE } from "@/lib/config"
 
 const WARNINGS = {
   title: "Warnings",
-  description: "Events in the past month to look into before buying",
+  description: IS_PERSONAL_INSTANCE
+    ? "Events in the past month to look into before buying"
+    : "Events in the past month, and what they can mean",
 }
 const PLUSES = {
   title: "Plus points",

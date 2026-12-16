@@ -22,16 +22,35 @@ import {
   DEFAULT_IDEA,
   IDEAS,
   parseIdea,
+  SHOWN_IDEAS,
   type Idea,
   type IdeaId,
 } from "@/lib/market/ideas"
 import { getIdeaStocks } from "@/lib/market/valuation"
+import { IS_PERSONAL_INSTANCE } from "@/lib/config"
 import { cn } from "@/lib/utils"
 
+const COPY = IS_PERSONAL_INSTANCE
+  ? {
+      title: "Find companies to own for years",
+      description:
+        "Shortlists of Indian companies that earn well, owe little or pay rising dividends, with the rules behind each.",
+      intro:
+        "There are thousands of stocks, so start with a shortlist. Pick what you're after, then study a few of the companies: their results, their price and their news.",
+      caution: "Before you buy: ",
+    }
+  : {
+      title: "Learn how stock screens work",
+      description:
+        "Common rules of thumb for reading company accounts, and the Indian companies they pick out, to learn how screening works.",
+      intro:
+        "A screen turns a few rules of thumb into a list of companies. Pick one to see its rules and what they pick out, then open a company to learn what's behind its numbers. Being on a list isn't a reason to buy a share.",
+      caution: "What the list can't tell you: ",
+    }
+
 export const metadata: Metadata = {
-  title: "Find companies to own for years",
-  description:
-    "Shortlists of Indian companies that earn well, owe little or pay rising dividends, with the rules behind each.",
+  title: COPY.title,
+  description: COPY.description,
 }
 
 export default function IdeasPage({ searchParams }: PageProps<"/ideas">) {
@@ -39,12 +58,10 @@ export default function IdeasPage({ searchParams }: PageProps<"/ideas">) {
     <>
       <div className="flex flex-col gap-2">
         <h1 className="text-3xl font-semibold tracking-tight text-balance">
-          Find companies to own for years
+          {COPY.title}
         </h1>
         <p className="max-w-prose leading-relaxed text-muted-foreground">
-          There are thousands of stocks, so start with a shortlist. Pick what
-          you&apos;re after, then study a few of the companies: their results,
-          their price and their news.
+          {COPY.intro}
         </p>
       </div>
 
@@ -68,7 +85,7 @@ export default function IdeasPage({ searchParams }: PageProps<"/ideas">) {
 function IdeaNav({ current }: { current: IdeaId | null }) {
   return (
     <nav aria-label="Shortlists" className="flex flex-wrap gap-2">
-      {(Object.keys(IDEAS) as IdeaId[]).map((id) => (
+      {SHOWN_IDEAS.map((id) => (
         <Link
           key={id}
           href={id === DEFAULT_IDEA ? "/ideas" : `/ideas?find=${id}`}
@@ -115,7 +132,7 @@ function IdeaCard({ id }: { id: IdeaId }) {
           ))}
         </ul>
         <p className="max-w-prose leading-relaxed text-pretty">
-          <span className="font-semibold">Before you buy: </span>
+          <span className="font-semibold">{COPY.caution}</span>
           {caution}
         </p>
         <SectionBoundary title="the companies">

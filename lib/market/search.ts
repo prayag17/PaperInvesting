@@ -6,8 +6,7 @@ import { cacheLife } from "next/cache"
 import { fetchScreener, fetchSearch } from "@/lib/yahoo/endpoints"
 import type { ScreenerFilter, YahooQuote } from "@/lib/yahoo/types"
 
-import { NSE_STOCKS } from "./data"
-import { SECTORS } from "./screener-params"
+import { NSE_STOCKS, SECTORS } from "./screener-params"
 import { getTicker, toExchange } from "./symbol"
 import type { SearchResult } from "./types"
 
@@ -29,6 +28,8 @@ export interface ListedStock {
   name: string
   sector: string | null
   marketCap: number
+  /** To work out the market cap at another price. `null` without a price. */
+  shares: number | null
 }
 
 interface StockDirectory {
@@ -64,6 +65,10 @@ export async function getStockDirectory(): Promise<StockDirectory> {
       name: quote.longName ?? quote.shortName ?? quote.symbol,
       sector: sectorBySymbol.get(quote.symbol) ?? null,
       marketCap: quote.marketCap ?? 0,
+      shares:
+        quote.marketCap && quote.regularMarketPrice
+          ? quote.marketCap / quote.regularMarketPrice
+          : null,
     })),
   }
 }

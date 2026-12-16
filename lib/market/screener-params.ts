@@ -1,5 +1,13 @@
 /** Screener filters, as they appear in both the page's and the API's URL. */
 
+import type { ScreenerFilter } from "@/lib/yahoo/types"
+
+/** Every stock that trades on the NSE, as Yahoo's screener puts it. */
+export const NSE_STOCKS: ScreenerFilter[] = [
+  { operator: "eq", operands: ["region", "in"] },
+  { operator: "eq", operands: ["exchange", "NSI"] },
+]
+
 export const MOVES = {
   all: "All",
   gainers: "Gainers",

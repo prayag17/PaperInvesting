@@ -15,6 +15,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { formatNumber, formatTimestamp } from "@/lib/format"
 import { indicesQuery } from "@/lib/market/queries"
+import { IS_DELAYED, PRICE_DELAY_DAYS } from "@/lib/config"
 
 // Decorative, so don't hold up the page for the charting library.
 const IndexSparkline = dynamic(() => import("./index-sparkline"), {
@@ -29,7 +30,9 @@ export function MarketOverview() {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">
-        Prices last updated {formatTimestamp(data.updatedAt)}
+        {IS_DELAYED
+          ? `Closing prices of ${formatTimestamp(data.updatedAt)}, at least ${PRICE_DELAY_DAYS} days old, for learning`
+          : `Prices last updated ${formatTimestamp(data.updatedAt)}`}
       </p>
       <div className={gridClassName}>
         {data.headline.map((index) => (

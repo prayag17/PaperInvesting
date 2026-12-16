@@ -21,6 +21,28 @@ export function isIntraday(interval: string) {
   return /^\d+[mh]$/.test(interval)
 }
 
+const IST_OFFSET_SECONDS = 5.5 * 60 * 60
+const DAY_SECONDS = 24 * 60 * 60
+
+/** Whether two candle times, in Unix seconds, fall in the same `interval`. */
+export function isSamePeriod(a: number, b: number, interval: string) {
+  if (isIntraday(interval)) return a === b
+
+  const dayA = Math.floor((a + IST_OFFSET_SECONDS) / DAY_SECONDS)
+  const dayB = Math.floor((b + IST_OFFSET_SECONDS) / DAY_SECONDS)
+  if (interval === "1wk") return dayB - dayA < 7
+  if (interval === "1mo" || interval === "3mo") {
+    const dateA = new Date(dayA * DAY_SECONDS * 1000)
+    const dateB = new Date(dayB * DAY_SECONDS * 1000)
+    const months =
+      (dateB.getUTCFullYear() - dateA.getUTCFullYear()) * 12 +
+      dateB.getUTCMonth() -
+      dateA.getUTCMonth()
+    return months < (interval === "1mo" ? 1 : 3)
+  }
+  return dayA === dayB
+}
+
 export type HistoryWindow =
   | { range: string; interval: string }
   | { period1: number; period2: number; interval: string }

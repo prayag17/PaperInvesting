@@ -27,6 +27,7 @@ import { getFinancials, getQuote } from "@/lib/market/data"
 import { getProfitHistory } from "@/lib/market/financials"
 import { getTicker, parseSymbol } from "@/lib/market/symbol"
 import { getValuationContext } from "@/lib/market/valuation"
+import { IS_PERSONAL_INSTANCE } from "@/lib/config"
 
 export async function generateMetadata({
   params,
@@ -38,8 +39,10 @@ export async function generateMetadata({
   const quote = await getQuote(symbol).catch(() => null)
   const name = quote?.name ?? getTicker(symbol)
   return {
-    title: `Is ${name} expensive?`,
-    description: `${name}'s P/E against its industry P/E and similar companies, and what its price takes for granted.`,
+    title: IS_PERSONAL_INSTANCE ? `Is ${name} expensive?` : `${name} valuation`,
+    description: IS_PERSONAL_INSTANCE
+      ? `${name}'s P/E against its industry P/E and similar companies, and what its price takes for granted.`
+      : `${name}'s P/E against its industry P/E and similar companies, explained.`,
   }
 }
 
@@ -81,7 +84,8 @@ async function Valuation({ symbolParam }: { symbolParam: string }) {
         peRatio={quote.peRatio}
         context={context}
       />
-      {quote.peRatio ? (
+      {/* Works out returns from buying at the price: private use only. */}
+      {IS_PERSONAL_INSTANCE && quote.peRatio ? (
         <PriceCheck
           peRatio={quote.peRatio}
           industryPeRatio={industry?.peRatio ?? null}
@@ -117,7 +121,7 @@ function ValuationSkeleton() {
   return (
     <div className="flex flex-col gap-4">
       <PeComparisonSkeleton />
-      <PriceCheckSkeleton />
+      {IS_PERSONAL_INSTANCE ? <PriceCheckSkeleton /> : null}
       <Card size="sm">
         <CardHeader>
           <CardTitle>Similar companies</CardTitle>

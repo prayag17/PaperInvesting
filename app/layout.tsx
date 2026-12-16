@@ -2,6 +2,8 @@ import type { Metadata } from "next"
 import { DM_Sans, Geist_Mono } from "next/font/google"
 
 import "./globals.css"
+import Link from "@/components/link"
+import { IS_DELAYED, PRICE_DELAY_DAYS } from "@/lib/config"
 import { SiteHeader } from "@/components/layout/site-header"
 import { QueryProvider } from "@/components/query-provider"
 import { ThemeProvider } from "@/components/theme-provider"
@@ -39,10 +41,30 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 {children}
               </main>
               <footer className="border-t">
-                <p className="mx-auto w-full max-w-7xl px-4 py-6 text-sm text-muted-foreground sm:px-6">
-                  Prices and accounts from Yahoo Finance, trades and filings
-                  from the NSE. Prices can be delayed by up to 15 minutes.
-                </p>
+                <div className="mx-auto flex w-full max-w-7xl flex-col gap-2 px-4 py-6 text-sm text-muted-foreground sm:px-6">
+                  <p>
+                    <span className="font-medium text-foreground">
+                      For educational purposes only.
+                    </span>{" "}
+                    PaperInvesting is not registered with SEBI as an investment
+                    adviser or research analyst, and nothing here is investment
+                    advice or a recommendation to buy or sell. Talk to a
+                    SEBI-registered adviser before you invest.{" "}
+                    <Link
+                      href="/disclaimer"
+                      className="underline underline-offset-4 hover:text-foreground"
+                    >
+                      Read the full disclaimer
+                    </Link>
+                  </p>
+                  <p>
+                    Prices and accounts from Yahoo Finance, trades and filings
+                    from the NSE.{" "}
+                    {IS_DELAYED
+                      ? `Prices and trades are at least ${PRICE_DELAY_DAYS} days old, as SEBI asks of educational sites.`
+                      : "Prices can be delayed by up to 15 minutes."}
+                  </p>
+                </div>
               </footer>
             </div>
           </ThemeProvider>

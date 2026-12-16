@@ -2,6 +2,8 @@ import "server-only"
 
 import { cacheLife } from "next/cache"
 
+import { IS_DELAYED, IS_PERSONAL_INSTANCE } from "@/lib/config"
+import { fetchIndexValuations } from "@/lib/nse/reports"
 import { YahooError } from "@/lib/yahoo/client"
 import {
   fetchChart,
@@ -11,7 +13,7 @@ import {
   fetchSummary,
   fetchTimeseries,
 } from "@/lib/yahoo/endpoints"
-import type { ScreenerFilter, YahooChart, YahooQuote } from "@/lib/yahoo/types"
+import type { ScreenerFilter, YahooQuote } from "@/lib/yahoo/types"
 
 import {
   getLatest,
@@ -19,11 +21,13 @@ import {
   TIMESERIES_TYPES,
   toFinancialPeriods,
 } from "./financials"
-import { isIntraday, type HistoryWindow } from "./history-params"
-import { SECTORS, type ScreenerParams } from "./screener-params"
-import { toExchange } from "./symbol"
+import { toCandles } from "./candles"
+import { endWindowAt, getAsOf, getClosesOn, type AsOf } from "./delay"
+import type { HistoryWindow } from "./history-params"
+import { NSE_STOCKS, SECTORS, type ScreenerParams } from "./screener-params"
+import { getStockDirectory } from "./search"
+import { getTicker, toExchange } from "./symbol"
 import type {
-  Candle,
   Financials,
   History,
   IndexQuote,
@@ -42,8 +46,16 @@ import type {
  */
 
 const CRORE = 1e7
-const IST_OFFSET_SECONDS = 5.5 * 60 * 60
 const DAY_SECONDS = 24 * 60 * 60
+
+/**
+ * Call inside `use cache`. Live prices change by the second; delayed ones once a
+ * day, when the session they come from moves on.
+ */
+function cachePrices() {
+  if (IS_DELAYED) cacheLife("hours")
+  else cacheLife("quotes")
+}
 
 const HEADLINE_INDICES = {
   "^NSEI": "Nifty 50",
@@ -66,11 +78,6 @@ const SECTOR_INDICES = {
   "^CNXENERGY": "Energy",
   "^CNXINFRA": "Infrastructure",
 }
-
-export const NSE_STOCKS: ScreenerFilter[] = [
-  { operator: "eq", operands: ["region", "in"] },
-  { operator: "eq", operands: ["exchange", "NSI"] },
-]
 
 /** Without a floor, the biggest moves are all illiquid penny stocks. */
 const MOVERS_UNIVERSE: ScreenerFilter[] = [
@@ -128,7 +135,8 @@ const CAP_FILTERS: Record<ScreenerParams["cap"], ScreenerFilter[]> = {
 
 export async function getIndices(): Promise<Indices> {
   "use cache"
-  cacheLife("quotes")
+  cachePrices()
+  if (IS_DELAYED) return getDelayedIndices()
 
   const [quotes, sparks] = await Promise.all([
     fetchQuotes([
@@ -178,7 +186,8 @@ export async function getIndices(): Promise<Indices> {
 
 export async function getMovers(): Promise<Movers> {
   "use cache"
-  cacheLife("quotes")
+  cachePrices()
+  if (IS_DELAYED) return getDelayedMovers()
 
   const [gainers, losers, mostActive] = await Promise.all([
     fetchScreener({
@@ -217,7 +226,8 @@ export async function getScreenerPage(
   params: ScreenerParams
 ): Promise<ScreenerPage> {
   "use cache"
-  cacheLife("quotes")
+  cachePrices()
+  if (IS_DELAYED) return getDelayedScreenerPage(params)
 
   const { move, cap, sector, sort, order, page } = params
   const filters = [...NSE_STOCKS, ...MOVE_FILTERS[move], ...CAP_FILTERS[cap]]
@@ -244,7 +254,8 @@ export async function getScreenerPage(
 /** `null` if there's no such stock. */
 export async function getQuote(symbol: string): Promise<Quote | null> {
   "use cache"
-  cacheLife("quotes")
+  cachePrices()
+  if (IS_DELAYED) return getDelayedQuote(symbol)
 
   const quotes = await fetchQuotes([symbol])
   return toQuotes(quotes)[0] ?? null
@@ -282,6 +293,11 @@ export async function getStockProfile(
   // so these come out about 90 times too high for companies like Infosys.
   const hasUsableSalesRatios = currency === "INR"
 
+  // Ratios to the share price, at the price that's shown.
+  const factor = IS_DELAYED ? await getDelayFactor(symbol) : 1
+  const atShownPrice = (value: number | null) =>
+    value === null || factor === null ? null : value * factor
+
   return {
     sector: profile.sector ?? null,
     industry: profile.industry ?? null,
@@ -291,15 +307,18 @@ export async function getStockProfile(
     employees: profile.fullTimeEmployees ?? null,
     description: profile.longBusinessSummary ?? null,
     valuation: {
-      peRatio: positive(detail.trailingPE),
-      forwardPeRatio: positive(detail.forwardPE),
-      priceToBook: positive(stats.priceToBook),
+      peRatio: atShownPrice(positive(detail.trailingPE)),
+      forwardPeRatio: atShownPrice(positive(detail.forwardPE)),
+      priceToBook: atShownPrice(positive(stats.priceToBook)),
       priceToSales: hasUsableSalesRatios
-        ? positive(detail.priceToSalesTrailing12Months)
+        ? atShownPrice(positive(detail.priceToSalesTrailing12Months))
         : null,
-      evToEbitda: hasUsableSalesRatios
-        ? positive(stats.enterpriseToEbitda)
-        : null,
+      // Debt and cash are part of the enterprise value too, so it doesn't
+      // scale with the price.
+      evToEbitda:
+        hasUsableSalesRatios && !IS_DELAYED
+          ? positive(stats.enterpriseToEbitda)
+          : null,
       eps: stats.trailingEps ?? null,
       bookValue: stats.bookValue ?? null,
       beta: detail.beta ?? null,
@@ -326,22 +345,27 @@ export async function getStockProfile(
       currentRatio: financials.currentRatio ?? null,
     },
     shareholding: {
-      dividendYield: detail.dividendYield ?? null,
+      dividendYield:
+        detail.dividendYield === undefined || factor === null
+          ? null
+          : detail.dividendYield / factor,
       dividendRate: detail.dividendRate ?? null,
       sharesOutstanding: stats.sharesOutstanding ?? null,
       insiders: stats.heldPercentInsiders ?? null,
       institutions: stats.heldPercentInstitutions ?? null,
     },
-    analysts: financials.numberOfAnalystOpinions
-      ? {
-          count: financials.numberOfAnalystOpinions,
-          recommendation:
-            financials.recommendationKey?.replaceAll("_", " ") ?? null,
-          targetMean: financials.targetMeanPrice ?? null,
-          targetHigh: financials.targetHighPrice ?? null,
-          targetLow: financials.targetLowPrice ?? null,
-        }
-      : null,
+    // Price targets and ratings are recommendations, so only for private use.
+    analysts:
+      IS_PERSONAL_INSTANCE && financials.numberOfAnalystOpinions
+        ? {
+            count: financials.numberOfAnalystOpinions,
+            recommendation:
+              financials.recommendationKey?.replaceAll("_", " ") ?? null,
+            targetMean: financials.targetMeanPrice ?? null,
+            targetHigh: financials.targetHighPrice ?? null,
+            targetLow: financials.targetLowPrice ?? null,
+          }
+        : null,
   }
 }
 
@@ -380,11 +404,19 @@ export async function getHistory(
   window: HistoryWindow
 ): Promise<HistoryResult> {
   "use cache"
-  cacheLife("quotes")
+  cachePrices()
+
+  const shown = IS_DELAYED ? endWindowAt(window, await getAsOf()) : window
+  if (!shown) {
+    return {
+      status: "unavailable",
+      message: "Prices from the past 30 days aren't shown",
+    }
+  }
 
   let chart
   try {
-    chart = await fetchChart(symbol, window)
+    chart = await fetchChart(symbol, shown)
   } catch (error) {
     if (error instanceof YahooError) {
       if (error.status === 404) return { status: "not-found" }
@@ -400,9 +432,293 @@ export async function getHistory(
     history: {
       symbol: chart.meta.symbol,
       interval: window.interval,
-      previousClose: positive(chart.meta.chartPreviousClose),
+      previousClose: IS_DELAYED
+        ? await getDelayedPreviousClose(symbol, window)
+        : positive(chart.meta.chartPreviousClose),
       candles: toCandles(chart, window.interval),
     },
+  }
+}
+
+/*
+ * Delayed prices, for a public instance: as of the close of one past session.
+ * See `./delay`. Live figures that depend on the price, like the market cap and
+ * P/E, are scaled to the price that's shown.
+ */
+
+/** 52 weeks, and a few days for weekends and holidays. */
+const YEAR_DAYS = 371
+/** Three months of sessions, as Yahoo's average volume. */
+const AVERAGE_SESSIONS = 63
+
+async function getDailyCandles(symbol: string, asOf: AsOf, days: number) {
+  const chart = await fetchChart(symbol, {
+    period1: asOf.closedAt - days * DAY_SECONDS,
+    period2: asOf.closedAt + 60 * 60,
+    interval: "1d",
+  })
+  return chart ? toCandles(chart, "1d") : []
+}
+
+async function getDelayedQuote(symbol: string): Promise<Quote | null> {
+  const asOf = await getAsOf()
+  const [live] = toQuotes(await fetchQuotes([symbol]))
+  if (!live) return null
+
+  let candles
+  try {
+    candles = await getDailyCandles(symbol, asOf, YEAR_DAYS)
+  } catch (error) {
+    if (error instanceof YahooError && error.status === 404) return null
+    throw error
+  }
+  const last = candles.at(-1)
+  // Listed too recently to have a price that's old enough.
+  if (!last) return null
+  const previous = candles.at(-2)
+  const year = candles.filter(
+    ({ time }) => time > last.time - 365 * DAY_SECONDS
+  )
+  const recent = candles.slice(-AVERAGE_SESSIONS)
+  const change = previous ? last.close - previous.close : 0
+  const factor = last.close / live.price
+
+  return {
+    ...live,
+    price: last.close,
+    change,
+    changePercent: previous ? (change / previous.close) * 100 : 0,
+    previousClose: previous?.close ?? null,
+    open: last.open,
+    dayHigh: last.high,
+    dayLow: last.low,
+    volume: last.volume,
+    averageVolume:
+      recent.reduce((sum, { volume }) => sum + volume, 0) / recent.length,
+    marketCap: live.marketCap && live.marketCap * factor,
+    peRatio: live.peRatio && live.peRatio * factor,
+    fiftyTwoWeekHigh: Math.max(...year.map(({ high }) => high)),
+    fiftyTwoWeekLow: Math.min(...year.map(({ low }) => low)),
+    isMarketOpen: false,
+    updatedAt: Math.min(asOf.closedAt, live.updatedAt),
+  }
+}
+
+/**
+ * Yahoo fills in today's previous close whatever the window, so it would give
+ * away a live price. The session before the one shown is only known for a day.
+ */
+async function getDelayedPreviousClose(symbol: string, window: HistoryWindow) {
+  if (!("range" in window) || window.range !== "1d") return null
+  return (await getQuote(symbol))?.previousClose ?? null
+}
+
+/** Shown price ÷ live price. `null` if either is unknown. */
+async function getDelayFactor(symbol: string) {
+  const [shown, [live]] = await Promise.all([
+    getQuote(symbol),
+    fetchQuotes([symbol]),
+  ])
+  return shown && live?.regularMarketPrice
+    ? shown.price / live.regularMarketPrice
+    : null
+}
+
+/** As the NSE names them in its reports, for when Yahoo has no history. */
+const NSE_INDEX_NAMES: Record<string, string> = {
+  "^NSEI": "Nifty 50",
+  "^NSEBANK": "Nifty Bank",
+  "NIFTY_MIDCAP_100.NS": "Nifty Midcap 100",
+  "^INDIAVIX": "India VIX",
+  "^CNXAUTO": "Nifty Auto",
+  "NIFTY_FIN_SERVICE.NS": "Nifty Financial Services",
+  "^CNXFMCG": "Nifty FMCG",
+  "^CNXIT": "Nifty IT",
+  "^CNXMEDIA": "Nifty Media",
+  "^CNXMETAL": "Nifty Metal",
+  "^CNXPHARMA": "Nifty Pharma",
+  "^CNXPSUBANK": "Nifty PSU Bank",
+  "^CNXREALTY": "Nifty Realty",
+  "^CNXENERGY": "Nifty Energy",
+  "^CNXINFRA": "Nifty Infrastructure",
+}
+
+async function getDelayedIndices(): Promise<Indices> {
+  const asOf = await getAsOf()
+  // Only a fallback, so carry on without it.
+  const reported = await fetchIndexValuations(asOf.day).catch((error) => {
+    console.error(error)
+    return null
+  })
+  const byName = new Map(
+    reported?.map((index) => [index.name.toLowerCase(), index])
+  )
+
+  const read = (names: Record<string, string>) =>
+    Promise.all(
+      Object.entries(names).map(
+        async ([symbol, name]): Promise<IndexQuote[]> => {
+          // An index that's down shouldn't take the others with it.
+          const candles = await getDailyCandles(symbol, asOf, 10).catch(
+            (error) => {
+              console.error(error)
+              return []
+            }
+          )
+          const [previous, last] = candles.slice(-2)
+          if (last && previous) {
+            const change = last.close - previous.close
+            return [
+              {
+                symbol,
+                name,
+                price: last.close,
+                change,
+                changePercent: (change / previous.close) * 100,
+              },
+            ]
+          }
+          const nseName = NSE_INDEX_NAMES[symbol]?.toLowerCase()
+          const index = nseName ? byName.get(nseName) : undefined
+          if (index?.close == null) return []
+          return [
+            {
+              symbol,
+              name,
+              price: index.close,
+              change: index.change ?? 0,
+              changePercent: index.changePercent ?? 0,
+            },
+          ]
+        }
+      )
+    ).then((indices) => indices.flat())
+
+  const [headline, sectors] = await Promise.all([
+    read(HEADLINE_INDICES),
+    read(SECTOR_INDICES),
+  ])
+  const trends = await Promise.all(
+    headline.map(({ symbol }) =>
+      fetchChart(symbol, {
+        // From before the session opened.
+        period1: asOf.closedAt - 8 * 60 * 60,
+        period2: asOf.closedAt + 60 * 60,
+        interval: "5m",
+      })
+        .then((chart) => toCandles(chart, "5m").map(({ close }) => close))
+        // Only a backdrop, so carry on without it.
+        .catch(() => [])
+    )
+  )
+
+  return {
+    headline: headline.map((index, i) => ({ ...index, trend: trends[i] })),
+    sectors: sectors.sort((a, b) => b.changePercent - a.changePercent),
+    isMarketOpen: false,
+    updatedAt: asOf.closedAt,
+  }
+}
+
+/** Every NSE stock that traded in the session, from the exchange's report. */
+async function getDelayedStocks(asOf: AsOf) {
+  const [traded, { stocks }] = await Promise.all([
+    getClosesOn(asOf.day),
+    getStockDirectory(),
+  ])
+  return stocks.flatMap((stock) => {
+    const day = stock.symbol.endsWith(".NS")
+      ? traded.get(getTicker(stock.symbol))
+      : undefined
+    if (!day) return []
+    const change = day.close - day.previousClose
+    const quote: Quote = {
+      symbol: stock.symbol,
+      name: stock.name,
+      exchange: "NSE",
+      price: day.close,
+      change,
+      changePercent: day.previousClose ? (change / day.previousClose) * 100 : 0,
+      previousClose: day.previousClose,
+      open: day.open,
+      dayHigh: day.high,
+      dayLow: day.low,
+      volume: day.volume,
+      averageVolume: null,
+      marketCap: stock.shares && stock.shares * day.close,
+      peRatio: null,
+      fiftyTwoWeekHigh: null,
+      fiftyTwoWeekLow: null,
+      isMarketOpen: false,
+      updatedAt: asOf.closedAt,
+    }
+    return [{ quote, sector: stock.sector }]
+  })
+}
+
+async function getDelayedMovers(): Promise<Movers> {
+  const universe = (await getDelayedStocks(await getAsOf()))
+    .map(({ quote }) => quote)
+    .filter(
+      ({ marketCap, volume }) =>
+        (marketCap ?? 0) > 5_000 * CRORE && (volume ?? 0) > 50_000
+    )
+  const advancing = universe.filter(({ changePercent }) => changePercent > 0)
+  const declining = universe.filter(({ changePercent }) => changePercent < 0)
+
+  return {
+    gainers: sortQuotes(advancing, "change", "desc").slice(0, MOVERS_SIZE),
+    losers: sortQuotes(declining, "change", "asc").slice(0, MOVERS_SIZE),
+    mostActive: sortQuotes(universe, "volume", "desc").slice(0, MOVERS_SIZE),
+    breadth: {
+      advances: advancing.length,
+      declines: declining.length,
+      unchanged: universe.length - advancing.length - declining.length,
+    },
+  }
+}
+
+const CAP_RANGES: Record<ScreenerParams["cap"], [number, number]> = {
+  all: [-Infinity, Infinity],
+  large: [1_00_000 * CRORE, Infinity],
+  mid: [30_000 * CRORE, 1_00_000 * CRORE],
+  small: [0, 30_000 * CRORE],
+}
+
+async function getDelayedScreenerPage({
+  move,
+  cap,
+  sector,
+  sort,
+  order,
+  page,
+}: ScreenerParams): Promise<ScreenerPage> {
+  const [low, high] = CAP_RANGES[cap]
+  const stocks = (await getDelayedStocks(await getAsOf()))
+    .filter(
+      (stock) =>
+        (sector === "all" || stock.sector === SECTORS[sector]) &&
+        (cap === "all" ||
+          (stock.quote.marketCap !== null &&
+            stock.quote.marketCap >= low &&
+            stock.quote.marketCap < high))
+    )
+    .map(({ quote }) => quote)
+    .filter(
+      ({ changePercent }) =>
+        move === "all" ||
+        (move === "gainers" ? changePercent > 0 : changePercent < 0)
+    )
+  const start = (page - 1) * SCREENER_PAGE_SIZE
+
+  return {
+    stocks: sortQuotes(stocks, sort, order).slice(
+      start,
+      start + SCREENER_PAGE_SIZE
+    ),
+    total: stocks.length,
+    page,
+    pageSize: SCREENER_PAGE_SIZE,
   }
 }
 
@@ -458,71 +774,6 @@ function sortQuotes(
     const valueB = getValue(b) ?? missing
     return valueA === valueB ? 0 : (valueA - valueB) * direction
   })
-}
-
-function toCandles(chart: YahooChart, interval: string) {
-  const times = chart.timestamp ?? []
-  const { open, high, low, close, volume } = chart.indicators.quote[0] ?? {}
-  const candles: Candle[] = []
-
-  for (let i = 0; i < times.length; i++) {
-    const candle = {
-      time: times[i],
-      open: open?.[i],
-      high: high?.[i],
-      low: low?.[i],
-      close: close?.[i],
-    }
-    // Yahoo fills in nulls for periods without trades.
-    if (!isComplete(candle)) continue
-
-    const previous = candles.at(-1)
-    // Intraday data ends with the closing price, as a candle without trades.
-    const isClosingPrice =
-      isIntraday(interval) && i === times.length - 1 && !volume?.[i]
-    if (
-      previous &&
-      (isClosingPrice || isSamePeriod(previous.time, candle.time, interval))
-    ) {
-      // Otherwise the last entry can be a live snapshot of the candle before
-      // it. Its volume is today's, which that candle already includes.
-      previous.high = Math.max(previous.high, candle.high)
-      previous.low = Math.min(previous.low, candle.low)
-      previous.close = candle.close
-    } else {
-      candles.push({ ...candle, volume: volume?.[i] ?? 0 })
-    }
-  }
-  return candles
-}
-
-function isComplete(
-  candle: Record<"open" | "high" | "low" | "close", number | null | undefined>
-): candle is Record<"open" | "high" | "low" | "close", number> {
-  return (
-    candle.open != null &&
-    candle.high != null &&
-    candle.low != null &&
-    candle.close != null
-  )
-}
-
-function isSamePeriod(a: number, b: number, interval: string) {
-  if (isIntraday(interval)) return a === b
-
-  const dayA = Math.floor((a + IST_OFFSET_SECONDS) / DAY_SECONDS)
-  const dayB = Math.floor((b + IST_OFFSET_SECONDS) / DAY_SECONDS)
-  if (interval === "1wk") return dayB - dayA < 7
-  if (interval === "1mo" || interval === "3mo") {
-    const dateA = new Date(dayA * DAY_SECONDS * 1000)
-    const dateB = new Date(dayB * DAY_SECONDS * 1000)
-    const months =
-      (dateB.getUTCFullYear() - dateA.getUTCFullYear()) * 12 +
-      dateB.getUTCMonth() -
-      dateA.getUTCMonth()
-    return months < (interval === "1mo" ? 1 : 3)
-  }
-  return dayA === dayB
 }
 
 function positive(value: number | undefined) {

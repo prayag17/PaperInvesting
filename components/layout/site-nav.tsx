@@ -5,9 +5,14 @@ import { useSelectedLayoutSegment } from "next/navigation"
 import { Suspense } from "react"
 
 import { cn } from "@/lib/utils"
+import { IS_PERSONAL_INSTANCE } from "@/lib/config"
 
 const PAGES = [
-  { label: "Find companies", href: "/ideas", segment: "ideas" },
+  {
+    label: IS_PERSONAL_INSTANCE ? "Find companies" : "Screens",
+    href: "/ideas",
+    segment: "ideas",
+  },
   { label: "News", href: "/news", segment: "news" },
   { label: "Big trades", href: "/activity", segment: "activity" },
   { label: "Learn", href: "/learn", segment: "learn" },

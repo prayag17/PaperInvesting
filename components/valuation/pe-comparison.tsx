@@ -13,13 +13,15 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import { formatPrice, formatTimes } from "@/lib/format"
+import { formatDecimal, formatPrice, formatTimes } from "@/lib/format"
 import type { TermId } from "@/lib/market/glossary"
 import type { ValuationContext } from "@/lib/market/types"
+import { IS_PERSONAL_INSTANCE } from "@/lib/config"
 
 const TITLE = "Against its industry"
-const DESCRIPTION =
-  "What you pay for each ₹1 of yearly profit, known as the P/E"
+const DESCRIPTION = IS_PERSONAL_INSTANCE
+  ? "What you pay for each ₹1 of yearly profit, known as the P/E"
+  : "The share price divided by a year's profit per share, known as the P/E"
 
 /** Within this much of the industry, the difference says little. */
 const SIMILAR = 0.15
@@ -119,9 +121,12 @@ function getVerdict(peRatio: number | null, industry: number | null) {
     return "It made no profit over the past year, so it has no P/E to compare"
   }
   if (industry === null) {
-    return `You pay ${formatPrice(peRatio)} for each ₹1 of profit`
+    return IS_PERSONAL_INSTANCE
+      ? `You pay ${formatPrice(peRatio)} for each ₹1 of profit`
+      : `Its P/E is ${formatDecimal(peRatio)}`
   }
   const difference = peRatio / industry - 1
+  if (!IS_PERSONAL_INSTANCE) return describeDifference(difference)
   if (Math.abs(difference) < SIMILAR) {
     return "Priced much like the rest of its industry"
   }
@@ -131,6 +136,19 @@ function getVerdict(peRatio: number | null, industry: number | null) {
   return difference > 0
     ? `Costs ${Math.round(difference * 100)}% more than a typical company in its industry`
     : `Costs ${Math.round(-difference * 100)}% less than a typical company in its industry`
+}
+
+/** The same comparison, without calling it costly or cheap. */
+function describeDifference(difference: number) {
+  if (Math.abs(difference) < SIMILAR) {
+    return "Its P/E is close to the typical one in its industry"
+  }
+  if (difference >= 1) {
+    return `Its P/E is ${formatTimes(difference + 1)} the typical one in its industry`
+  }
+  return `Its P/E is ${Math.round(Math.abs(difference) * 100)}% ${
+    difference > 0 ? "above" : "below"
+  } the typical one in its industry`
 }
 
 export function PeComparisonSkeleton() {

@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { formatPrice, formatTimestamp } from "@/lib/format"
 import { quoteQuery } from "@/lib/market/queries"
 import { getTicker } from "@/lib/market/symbol"
+import { IS_DELAYED, PRICE_DELAY_DAYS } from "@/lib/config"
 
 export function StockHeader({ symbol }: { symbol: string }) {
   const { data: quote } = useSuspenseQuery(quoteQuery(symbol))
@@ -45,9 +46,9 @@ export function StockHeader({ symbol }: { symbol: string }) {
           />
         </div>
         <p className="text-sm text-muted-foreground">
-          {quote.isMarketOpen ? "Market open" : "Market closed"}
-          {" · "}
-          {formatTimestamp(quote.updatedAt)}
+          {IS_DELAYED
+            ? `Close of ${formatTimestamp(quote.updatedAt)} · at least ${PRICE_DELAY_DAYS} days old`
+            : `${quote.isMarketOpen ? "Market open" : "Market closed"} · ${formatTimestamp(quote.updatedAt)}`}
         </p>
       </div>
     </div>

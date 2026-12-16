@@ -28,13 +28,16 @@ import { getCurrentTime } from "@/lib/market/calendar"
 import { getIndices, getMovers, getScreenerPage } from "@/lib/market/data"
 import { indicesQuery, moversQuery, screenerQuery } from "@/lib/market/queries"
 import { parseScreenerParams } from "@/lib/market/screener-params"
+import { IS_DELAYED } from "@/lib/config"
 
 export default function HomePage({ searchParams }: PageProps<"/">) {
   return (
     <>
       <section className="flex flex-col gap-4">
         <h1 className="text-3xl font-semibold tracking-tight text-balance">
-          Indian stock market today
+          {IS_DELAYED
+            ? "The Indian stock market, a month ago"
+            : "Indian stock market today"}
         </h1>
         <Suspense fallback={<MarketBannerSkeleton />}>
           <Reveal>

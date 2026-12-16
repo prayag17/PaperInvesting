@@ -17,6 +17,9 @@ export type Day = string
 export interface TradedStock {
   ticker: string
   previousClose: number
+  open: number
+  high: number
+  low: number
   close: number
   volume: number
   /** In rupees. */
@@ -40,6 +43,9 @@ export interface ReportedDeal {
 
 export interface IndexValuation {
   name: string
+  close: number | null
+  change: number | null
+  changePercent: number | null
   peRatio: number | null
 }
 
@@ -57,13 +63,16 @@ export async function fetchTradedStocks(
   if (!rows || parseDay(rows[0]?.[2]) !== day) return null
 
   return rows.flatMap((row): TradedStock[] => {
-    const [ticker, series, , previousClose] = row
+    const [ticker, series, , previousClose, open, high, low] = row
     const [close, , volume, valueInLakhs, , delivered] = row.slice(8)
     if (!SHARE_SERIES.has(series)) return []
     return [
       {
         ticker,
         previousClose: Number(previousClose),
+        open: Number(open),
+        high: Number(high),
+        low: Number(low),
         close: Number(close),
         volume: Number(volume),
         value: Number(valueInLakhs) * 1e5,
@@ -73,7 +82,7 @@ export async function fetchTradedStocks(
   })
 }
 
-/** P/E of every index of the exchange. `null` when there was no trading. */
+/** Close and P/E of every index of the exchange. `null` without trading. */
 export async function fetchIndexValuations(
   day: Day
 ): Promise<IndexValuation[] | null> {
@@ -81,7 +90,13 @@ export async function fetchIndexValuations(
     `/content/indices/ind_close_all_${toFileDate(day)}.csv`
   )
   return (
-    rows?.map((row) => ({ name: row[0], peRatio: toNumber(row[10]) })) ?? null
+    rows?.map((row) => ({
+      name: row[0],
+      close: toNumber(row[5]),
+      change: toNumber(row[6]),
+      changePercent: toNumber(row[7]),
+      peRatio: toNumber(row[10]),
+    })) ?? null
   )
 }
 

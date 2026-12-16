@@ -3,6 +3,7 @@ import "server-only"
 import { cacheLife } from "next/cache"
 
 import { addToArchive } from "@/lib/archive"
+import { IS_DELAYED } from "@/lib/config"
 import {
   fetchReportedDeals,
   fetchTradedStocks,
@@ -11,6 +12,7 @@ import {
   type TradedStock,
 } from "@/lib/nse/reports"
 
+import { getAsOf } from "./delay"
 import { getStockDirectory, type ListedStock } from "./search"
 import { median } from "./statistics"
 import { getTicker } from "./symbol"
@@ -82,9 +84,10 @@ function getSession(day: Day) {
   return report
 }
 
-/** Newest first. */
+/** Newest first. On a public instance, up to the session whose prices are shown. */
 async function getSessions(): Promise<SessionReport[]> {
-  const now = Date.now() / 1000 + IST_OFFSET_SECONDS
+  const latest = IS_DELAYED ? (await getAsOf()).closedAt : Date.now() / 1000
+  const now = latest + IST_OFFSET_SECONDS
   const weekdays = Array.from(
     { length: MAX_DAYS_BACK },
     (_, index) => new Date((now - index * DAY_SECONDS) * 1000)
@@ -164,13 +167,16 @@ export async function getMarketActivity(): Promise<MarketActivity> {
     ) {
       return []
     }
+    const { close } = sessions[0].stocks.get(ticker)!
     return [
       {
         ...summary,
         symbol: stock.symbol,
         name: stock.name,
-        close: sessions[0].stocks.get(ticker)!.close,
-        marketCap: stock.marketCap,
+        close,
+        // Today's market cap would give away today's price.
+        marketCap:
+          IS_DELAYED && stock.shares ? stock.shares * close : stock.marketCap,
       },
     ]
   })
@@ -244,7 +250,12 @@ async function getDeals(): Promise<DealGroup[]> {
   const listed = new Map(
     stocks.map((stock) => [getTicker(stock.symbol), stock] as const)
   )
-  const groups = Map.groupBy(deals, ({ day, ticker }) => `${day} ${ticker}`)
+  // The archive still collects new deals; they're shown once they're old enough.
+  const shownUntil = IS_DELAYED ? (await getAsOf()).day : null
+  const shown = shownUntil
+    ? deals.filter(({ day }) => day <= shownUntil)
+    : deals
+  const groups = Map.groupBy(shown, ({ day, ticker }) => `${day} ${ticker}`)
   return [...groups.values()]
     .map((group) => toDealGroup(group, listed.get(group[0].ticker)))
     .sort((a, b) => b.day.localeCompare(a.day) || b.value - a.value)

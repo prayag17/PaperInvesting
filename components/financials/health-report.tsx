@@ -29,6 +29,7 @@ import {
   type HealthStatus,
 } from "@/lib/market/health"
 import { cn } from "@/lib/utils"
+import { IS_PERSONAL_INSTANCE } from "@/lib/config"
 
 /** Told apart by icon and label as well as by color. */
 const STATUSES = {
@@ -43,10 +44,15 @@ const STATUSES = {
 }
 
 const HEALTH = { title: "Health check" }
-const WARNINGS = {
-  title: "Warnings for investors",
-  description: "What to look into before buying, most serious first",
-}
+const WARNINGS = IS_PERSONAL_INSTANCE
+  ? {
+      title: "Warnings for investors",
+      description: "What to look into before buying, most serious first",
+    }
+  : {
+      title: "Points to look into",
+      description: "What the accounts flag, most serious first",
+    }
 const STRENGTHS = { title: "Going well", description: "Checks it passed" }
 
 /** What the accounts say about the company, without the jargon. */

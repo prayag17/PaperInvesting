@@ -2,12 +2,15 @@ import "server-only"
 
 import { cacheLife } from "next/cache"
 
+import { IS_DELAYED } from "@/lib/config"
 import { fetchIndexValuations } from "@/lib/nse/reports"
 import { fetchQuotes, fetchScreener } from "@/lib/yahoo/endpoints"
 import type { ScreenerFilter, YahooQuote } from "@/lib/yahoo/types"
 
-import { getStockProfile, NSE_STOCKS } from "./data"
+import { getQuote, getStockProfile } from "./data"
+import { getAsOf, getClosesOn } from "./delay"
 import { IDEAS, IDEAS_MIN_MARKET_CAP, type IdeaId } from "./ideas"
+import { NSE_STOCKS } from "./screener-params"
 import { median } from "./statistics"
 import { getTicker, toExchange } from "./symbol"
 import type { IndustryComparison, Peer, ValuationContext } from "./types"
@@ -47,17 +50,20 @@ export async function getIndustryComparison(
   "use cache"
   cacheLife("hours")
 
-  const [profile, [quote]] = await Promise.all([
+  const [profile, [quote], shown] = await Promise.all([
     getStockProfile(symbol),
     fetchQuotes([symbol]),
+    // The delayed price. The live one is in `quote`.
+    IS_DELAYED ? getQuote(symbol) : null,
   ])
-  const stock = quote && toPeer(quote)
+  let stock = quote && toPeer(quote)
+  if (stock && IS_DELAYED) stock = shown && rebasePeer(stock, shown.price)
   if (!profile || !stock) return null
 
   for (const scope of ["industry", "sector"] as const) {
     const name = profile[scope]
     if (!name) continue
-    const companies = await getCompanies(scope, name)
+    const companies = await rebasePeers(await getCompanies(scope, name))
     const peRatios = companies.flatMap(({ peRatio }) => peRatio ?? [])
     if (peRatios.length < MIN_COMPANIES) continue
 
@@ -121,6 +127,31 @@ export function toPeer(quote: YahooQuote): Peer | null {
   }
 }
 
+/** The company as it was at a past price. */
+function rebasePeer(peer: Peer, price: number): Peer {
+  const factor = price / peer.price
+  return {
+    ...peer,
+    price,
+    marketCap: peer.marketCap * factor,
+    peRatio: peer.peRatio && peer.peRatio * factor,
+    priceToBook: peer.priceToBook && peer.priceToBook * factor,
+  }
+}
+
+/**
+ * At the prices that are shown: as of a past session on a public instance.
+ * Companies that didn't trade on the NSE that day are left out.
+ */
+async function rebasePeers(peers: Peer[]): Promise<Peer[]> {
+  if (!IS_DELAYED) return peers
+  const closes = await getClosesOn((await getAsOf()).day)
+  return peers.flatMap((peer) => {
+    const close = closes.get(getTicker(peer.symbol))?.close
+    return close ? [rebasePeer(peer, close)] : []
+  })
+}
+
 /** Companies of a similar size face similar odds. */
 function findClosest(stock: Peer, companies: Peer[]) {
   const distance = (peer: Peer) =>
@@ -138,7 +169,8 @@ async function getMarketPeRatio(): Promise<number | null> {
   "use cache"
   cacheLife("hours")
 
-  const now = Date.now() / 1000 + IST_OFFSET_SECONDS
+  const latest = IS_DELAYED ? (await getAsOf()).closedAt : Date.now() / 1000
+  const now = latest + IST_OFFSET_SECONDS
   for (let daysAgo = 0; daysAgo < DAYS_BACK; daysAgo++) {
     const date = new Date((now - daysAgo * DAY_SECONDS) * 1000)
     if (date.getUTCDay() % 6 === 0) continue
@@ -175,5 +207,8 @@ export async function getIdeaStocks(
     sortType: "DESC",
     size: IDEA_SIZE,
   })
-  return { stocks: quotes.flatMap((quote) => toPeer(quote) ?? []), total }
+  return {
+    stocks: await rebasePeers(quotes.flatMap((quote) => toPeer(quote) ?? [])),
+    total,
+  }
 }

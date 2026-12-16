@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { ChartLineIcon, CloudOffIcon } from "lucide-react"
 import dynamic from "next/dynamic"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 
 import {
   CardSkeleton,
@@ -31,6 +31,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { CHART_RANGES, type ChartRange } from "@/lib/market/history-params"
+import { withLivePrice } from "@/lib/market/live-price"
 import { historyQuery, quoteQuery } from "@/lib/market/queries"
 import { getTicker } from "@/lib/market/symbol"
 import { cn } from "@/lib/utils"
@@ -56,17 +57,25 @@ export function StockChart({ symbol }: { symbol: string }) {
   const [range, setRange] = useState<ChartRange>("1D")
   const [type, setType] = useState<ChartType>("candles")
 
-  const { data: isMarketOpen } = useQuery({
-    ...quoteQuery(symbol),
-    select: (quote) => quote.isMarketOpen,
-  })
-  const { data, isError, isPlaceholderData, refetch } = useQuery({
+  // Polls every few seconds while the market is open.
+  const { data: quote } = useQuery(quoteQuery(symbol))
+  const {
+    data: history,
+    isError,
+    isPlaceholderData,
+    refetch,
+  } = useQuery({
     ...historyQuery(symbol, range),
-    refetchInterval: isMarketOpen ? LIVE_INTERVAL : false,
+    // The quote keeps the last candle current. This fills in the ones before.
+    refetchInterval: quote?.isMarketOpen ? LIVE_INTERVAL : false,
     // Keep the current range up while the next one loads.
     placeholderData: (previous) =>
       previous?.symbol === symbol ? previous : undefined,
   })
+  const data = useMemo(
+    () => history && withLivePrice(history, quote),
+    [history, quote]
+  )
 
   return (
     <Card size="sm">
