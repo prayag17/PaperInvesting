@@ -31,7 +31,6 @@ export function Balance({
     <Waterfall
       legend={{
         left: "What's left of what it owns",
-        taken: "Taken by that step",
       }}
       formatLeft={(value) => `${display(value)} left`}
       steps={[

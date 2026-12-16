@@ -32,8 +32,6 @@ export function MoneyFlow({
     <Waterfall
       legend={{
         left: `What's left of the ${hundred}`,
-        taken: "Taken by that step",
-        added: "Added by that step",
       }}
       formatLeft={(value) => `${formatOutOfHundred(value, currency)} left`}
       steps={steps.flatMap(({ amount, ...step }) => {
@@ -114,7 +112,7 @@ function getSteps(period: FinancialPeriod, isLender: boolean): Step[] | null {
         "Other income and one-offs",
         pretaxProfit - operatingProfit + interest,
         "oneOffs",
-        "var(--chart-6)"
+        "var(--muted-foreground)"
       )
     )
   }
@@ -125,7 +123,8 @@ function getSteps(period: FinancialPeriod, isLender: boolean): Step[] | null {
     change(
       "Co-owners of its subsidiaries",
       netProfit - pretaxProfit + tax,
-      "coOwners"
+      "coOwners",
+      "var(--chart-8)"
     ),
     {
       label: netProfit < 0 ? "Loss" : "Profit for shareholders",

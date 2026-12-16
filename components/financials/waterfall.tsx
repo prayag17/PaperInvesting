@@ -22,6 +22,11 @@ function takenAway(color: string) {
   return `repeating-linear-gradient(-45deg, color-mix(in oklab, ${color} 75%, transparent) 0 2px, color-mix(in oklab, ${color} 22%, transparent) 2px 6px)`
 }
 
+/** Money coming in looks the same whichever step brings it. */
+function changeFill(value: number, color: string) {
+  return value > 0 ? "var(--chart-3)" : takenAway(color)
+}
+
 /**
  * How one amount turns into another, step by step, from top to bottom. Every
  * bar starts from zero and shows what's left after its step, so reading down
@@ -36,7 +41,7 @@ export function Waterfall({
   /** Labels what's left after each change, as in `₹25.6 left`. */
   formatLeft?: (value: number) => string
   /** Names the kinds of bar in between the totals, above the chart. */
-  legend?: { left: string; taken: string; added?: string }
+  legend?: { left: string }
 }) {
   const ends = steps.reduce<number[]>(
     (ends, { type, value }) => [
@@ -63,10 +68,6 @@ export function Waterfall({
   const leftColor = first
     ? `color-mix(in oklab, ${first} 55%, var(--card))`
     : "var(--muted-foreground)"
-  const hasAdded = steps.some(
-    ({ type, value }) => type === "change" && value > 0
-  )
-
   return (
     <div className="flex flex-col gap-4">
       {legend ? (
@@ -81,12 +82,13 @@ export function Waterfall({
             </LegendItem>
           ))}
           <LegendItem background={leftColor}>{legend.left}</LegendItem>
-          <LegendItem background={takenAway("var(--muted-foreground)")}>
-            {legend.taken}
-          </LegendItem>
-          {hasAdded && legend.added ? (
-            <LegendItem background="var(--chart-3)">{legend.added}</LegendItem>
-          ) : null}
+          {steps.map(({ label, type, value, color }) =>
+            type === "change" && value !== 0 ? (
+              <LegendItem key={label} background={changeFill(value, color)}>
+                {label}
+              </LegendItem>
+            ) : null
+          )}
           {totals.slice(1).map(({ label, color }) => (
             <LegendItem key={label} background={color}>
               {label}
@@ -129,8 +131,7 @@ export function Waterfall({
                         <Bar
                           style={{
                             ...span(from, end),
-                            background:
-                              value > 0 ? "var(--chart-3)" : takenAway(color),
+                            background: changeFill(value, color),
                           }}
                         />
                       </>
