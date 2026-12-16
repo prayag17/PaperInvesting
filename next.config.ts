@@ -12,6 +12,7 @@ const nextConfig: NextConfig = {
     // Feeds gain a story every few minutes.
     news: { stale: 300, revalidate: 600, expire: 3600 },
   },
+  output: "standalone",
 }
 
 export default nextConfig
