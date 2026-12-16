@@ -8,6 +8,7 @@ import { SiteHeader } from "@/components/layout/site-header"
 import { QueryProvider } from "@/components/query-provider"
 import { ThemeProvider } from "@/components/theme-provider"
 import { cn } from "@/lib/utils"
+import { Analytics } from "@vercel/analytics/next"
 
 const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-sans" })
 
@@ -67,6 +68,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 </div>
               </footer>
             </div>
+            <Analytics />
           </ThemeProvider>
         </QueryProvider>
       </body>
