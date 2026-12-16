@@ -1,6 +1,11 @@
 "use client"
 
-import { CircleCheckIcon, EyeIcon, type LucideIcon } from "lucide-react"
+import {
+  CircleCheckIcon,
+  CircleMinusIcon,
+  EyeIcon,
+  type LucideIcon,
+} from "lucide-react"
 import dynamic from "next/dynamic"
 import { useState } from "react"
 
@@ -28,6 +33,19 @@ import {
   formatPercent,
   formatQuarter,
 } from "@/lib/format"
+import {
+  type ChartReading,
+  describeEquityShare,
+  describeMarginLimits,
+  readBalance,
+  readLoansAndCash,
+  readMargin,
+  readMoneyFlow,
+  readProfitAndCash,
+  type ReadingContext,
+  readSalesAndProfit,
+  type SignStatus,
+} from "@/lib/market/chart-readings"
 import { getLatest, getRatio, getYearEarlier } from "@/lib/market/financials"
 import type { Financials, Frequency } from "@/lib/market/types"
 import { cn } from "@/lib/utils"
@@ -54,6 +72,8 @@ const FREQUENCIES: Record<
   Frequency,
   {
     label: string
+    /** One of them, as in `3 years`. */
+    periodName: string
     formatPeriod: (key: string) => string
     /** As it reads in a sentence. */
     describePeriod: (key: string) => string
@@ -61,11 +81,13 @@ const FREQUENCIES: Record<
 > = {
   annual: {
     label: "Yearly",
+    periodName: "year",
     formatPeriod: formatMonth,
     describePeriod: (key) => `the year to ${formatMonth(key)}`,
   },
   quarterly: {
     label: "Quarterly",
+    periodName: "quarter",
     formatPeriod: formatQuarter,
     describePeriod: formatQuarter,
   },
@@ -97,10 +119,21 @@ export function FinancialResults({ financials }: { financials: Financials }) {
     getLatest(periods)
   if (!selected) return null
 
-  const { formatPeriod, describePeriod } = FREQUENCIES[frequency]
+  const { formatPeriod, describePeriod, periodName } = FREQUENCIES[frequency]
   const derived = periods.filter(({ isDerived }) => isDerived)
   const salesLabel = isLender ? "Income" : "Sales"
   const salesWord = salesLabel.toLowerCase()
+
+  const readingContext: ReadingContext = {
+    periods,
+    selected,
+    isLender,
+    currency,
+    periodName,
+    describePeriod,
+  }
+  const margins = describeMarginLimits(currency)
+  const equityShare = describeEquityShare(isLender)
 
   const selection = {
     selectedKey: selected.key,
@@ -216,7 +249,8 @@ export function FinancialResults({ financials }: { financials: Financials }) {
           title={`${salesLabel} and profit`}
           description="How much came in each period, and how much of it was left"
           goodSign="Both rise over the years, and profit keeps pace."
-          badSign={`${salesLabel} ${isLender ? "grows" : "grow"} but profit doesn't, or profit drops below zero.`}
+          badSign={`${salesLabel} ${isLender ? "shrinks" : "shrink"}, profit falls behind, or profit drops below zero.`}
+          reading={readSalesAndProfit(readingContext)}
         >
           {renderAmounts(
             `${salesLabel} and profit over time`,
@@ -235,12 +269,13 @@ export function FinancialResults({ financials }: { financials: Financials }) {
         <ChartCard
           title="Where the money goes"
           description={`What became of every ${formatOutOfHundred(100, currency)} of ${salesWord} in ${describePeriod(selected.key)}`}
-          goodSign="A good part of it reaches the last bar."
+          goodSign={`${margins.good} or more of every ${margins.hundred} reaches the last bar.`}
           badSign={
             isLender
-              ? "Costs and bad loans leave little for the last bar."
-              : "Interest takes a big bite, or the profit comes from one-offs."
+              ? `Costs and bad loans leave less than ${margins.thin} for the last bar.`
+              : `Less than ${margins.thin} reaches the last bar, interest takes a big bite, or the profit comes from one-offs.`
           }
+          reading={readMoneyFlow(readingContext)}
         >
           <MoneyFlow
             period={selected}
@@ -253,7 +288,8 @@ export function FinancialResults({ financials }: { financials: Financials }) {
           title="Profit margin"
           description={`The share of its ${salesWord} that it keeps`}
           goodSign="The line is steady or climbing."
-          badSign="The line falls year after year: costs are catching up."
+          badSign="The line slides over the years: costs are catching up."
+          reading={readMargin(readingContext)}
         >
           <ChartFrame>
             <PeriodChart
@@ -290,6 +326,7 @@ export function FinancialResults({ financials }: { financials: Financials }) {
               description="Whether the profit on paper arrived as money in the bank"
               goodSign="Cash matches profit, or beats it."
               badSign="Cash trails profit for years. Customers may not be paying."
+              reading={readProfitAndCash(readingContext)}
             >
               {renderAmounts(
                 "Profit and cash from the business over time",
@@ -313,6 +350,7 @@ export function FinancialResults({ financials }: { financials: Financials }) {
               description="What it has to pay back, and what it has in the bank"
               goodSign="Cash is above loans, or loans are shrinking."
               badSign="Loans keep growing while cash runs down."
+              reading={readLoansAndCash(readingContext)}
             >
               {renderAmounts(
                 "Loans and cash over time",
@@ -329,8 +367,9 @@ export function FinancialResults({ financials }: { financials: Financials }) {
         <ChartCard
           title="What it owns and owes"
           description={`If it had settled everything at the end of ${formatMonth(selected.key)}`}
-          goodSign="Plenty is left for the owners."
-          badSign="Little is left, or there's a shortfall."
+          goodSign={`${equityShare.plenty} or more of what it owns is left for the owners.`}
+          badSign={`Less than ${equityShare.little} is left, or there's a shortfall.`}
+          reading={readBalance(readingContext)}
         >
           <Balance period={selected} currency={currency} isLender={isLender} />
         </ChartCard>
@@ -368,6 +407,7 @@ function ChartCard({
   description,
   goodSign,
   badSign,
+  reading,
   children,
 }: {
   title: string
@@ -375,8 +415,12 @@ function ChartCard({
   /** What to look for in the chart. */
   goodSign: string
   badSign: string
+  /** Which of the two the figures show, or `null` if they can't tell. */
+  reading: ChartReading | null
   children: React.ReactNode
 }) {
+  // Points out the sign that applies by fading the other.
+  const shown = reading?.status === "neither" ? null : reading?.status
   return (
     <Card size="sm">
       <CardHeader>
@@ -384,12 +428,23 @@ function ChartCard({
         <CardDescription className="text-pretty">{description}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-1 flex-col">{children}</CardContent>
-      <CardFooter className="border-t">
+      <CardFooter className="flex-col items-stretch gap-3 border-t">
+        <Verdict reading={reading} />
         <dl className="grid w-full gap-x-6 gap-y-2 sm:grid-cols-2">
-          <Sign label="Good sign" Icon={CircleCheckIcon} color="text-gain">
+          <Sign
+            label="Good sign"
+            Icon={CircleCheckIcon}
+            color="text-gain"
+            isFaded={shown === "watch"}
+          >
             {goodSign}
           </Sign>
-          <Sign label="Warning sign" Icon={EyeIcon} color="text-warning">
+          <Sign
+            label="Warning sign"
+            Icon={EyeIcon}
+            color="text-warning"
+            isFaded={shown === "good"}
+          >
             {badSign}
           </Sign>
         </dl>
@@ -398,19 +453,69 @@ function ChartCard({
   )
 }
 
+/** Told apart by icon and label as well as by color. */
+const VERDICTS: Record<
+  SignStatus,
+  { label: string; Icon: LucideIcon; color: string }
+> = {
+  good: {
+    label: "Shows the good sign",
+    Icon: CircleCheckIcon,
+    color: "text-gain",
+  },
+  watch: {
+    label: "Shows the warning sign",
+    Icon: EyeIcon,
+    color: "text-warning",
+  },
+  neither: {
+    label: "Shows neither sign clearly",
+    Icon: CircleMinusIcon,
+    color: "text-muted-foreground",
+  },
+}
+
+/** Which sign the figures up to the picked period show, and why. */
+function Verdict({ reading }: { reading: ChartReading | null }) {
+  if (!reading) {
+    return (
+      <p className="text-pretty text-muted-foreground">
+        There aren&apos;t enough figures yet to tell which sign this shows.
+      </p>
+    )
+  }
+  const { label, Icon, color } = VERDICTS[reading.status]
+  return (
+    <div className="flex gap-2 rounded-md bg-muted/60 px-3 py-2">
+      <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", color)} />
+      <p className="text-pretty">
+        <span className="font-medium">{label}.</span> {reading.text}
+      </p>
+    </div>
+  )
+}
+
 function Sign({
   label,
   Icon,
   color,
+  isFaded,
   children,
 }: {
   label: string
   Icon: LucideIcon
   color: string
+  /** The figures show the other sign. */
+  isFaded: boolean
   children: React.ReactNode
 }) {
   return (
-    <div className="flex flex-col gap-0.5">
+    <div
+      className={cn(
+        "flex flex-col gap-0.5 transition-opacity",
+        isFaded && "opacity-50"
+      )}
+    >
       <dt className="flex items-center gap-1.5 font-medium">
         <Icon aria-hidden className={cn("size-4 shrink-0", color)} />
         {label}
