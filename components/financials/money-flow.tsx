@@ -102,7 +102,8 @@ function getSteps(period: FinancialPeriod, isLender: boolean): Step[] | null {
         change(
           "Other running costs",
           operatingProfit - revenue + costOfRevenue,
-          "operatingCosts"
+          "operatingCosts",
+          "var(--chart-6)"
         )
       )
     }
@@ -112,14 +113,15 @@ function getSteps(period: FinancialPeriod, isLender: boolean): Step[] | null {
       change(
         "Other income and one-offs",
         pretaxProfit - operatingProfit + interest,
-        "oneOffs"
+        "oneOffs",
+        "var(--chart-6)"
       )
     )
   }
 
   const tax = period.tax ?? 0
   steps.push(
-    change("Tax", -tax, "tax"),
+    change("Tax", -tax, "tax", "var(--chart-7)"),
     change(
       "Co-owners of its subsidiaries",
       netProfit - pretaxProfit + tax,

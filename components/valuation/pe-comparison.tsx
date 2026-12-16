@@ -54,7 +54,7 @@ export function PeComparison({
       label: "Nifty 50, India's largest companies",
       term: "peRatio",
       value: marketPeRatio,
-      color: "var(--chart-5)",
+      color: "var(--chart-6)",
     },
   ]
   const max = Math.max(...rows.map(({ value }) => value ?? 0))

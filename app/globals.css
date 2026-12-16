@@ -15,6 +15,8 @@
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
+  --color-chart-7: var(--chart-7);
+  --color-chart-6: var(--chart-6);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
@@ -143,13 +145,15 @@
   --border: oklch(0.895 0.005 286.3);
   --input: oklch(0.85 0.007 286.3);
   --ring: oklch(0.705 0.015 286.067);
-  /* Sales, profit, cash, debt and everything else. Picked to stay apart for
+  /* Sales, profit, cash and debt, then costs and comparisons. Picked to stay apart for
        color-blind readers, so check any replacement for that. */
   --chart-1: #257de0;
   --chart-2: #f47230;
   --chart-3: #00b894;
   --chart-4: #6a4ce2;
-  --chart-5: oklch(0.71 0.012 286);
+  --chart-5: #e0569b;
+  --chart-6: #c98a00;
+  --chart-7: #008300;
   --radius: 0.625rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.141 0.005 285.823);
@@ -187,7 +191,9 @@
   --chart-2: #e76624;
   --chart-3: #00a888;
   --chart-4: #9887ef;
-  --chart-5: oklch(0.52 0.012 286);
+  --chart-5: #d0529a;
+  --chart-6: #b88000;
+  --chart-7: #3f7a1f;
   --sidebar: oklch(0.21 0.006 285.885);
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: oklch(0.768 0.233 130.85);

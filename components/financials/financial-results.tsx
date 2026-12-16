@@ -99,8 +99,7 @@ const COLORS = {
   profit: "var(--chart-2)",
   cash: "var(--chart-3)",
   debt: "var(--chart-4)",
-  // Context for the final profit, so it stays gray.
-  operating: "var(--muted-foreground)",
+  operating: "var(--chart-5)",
 }
 
 /** Charts and tables that all show the period picked at the top. */

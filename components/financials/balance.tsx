@@ -3,8 +3,6 @@ import type { FinancialPeriod } from "@/lib/market/types"
 
 import { Waterfall } from "./waterfall"
 
-const TOTAL_COLOR = "color-mix(in oklab, var(--foreground) 65%, var(--card))"
-
 /** What would be left if the company settled everything it owes. */
 export function Balance({
   period,
@@ -42,7 +40,7 @@ export function Balance({
           term: "totalAssets",
           type: "total",
           value: totalAssets,
-          color: TOTAL_COLOR,
+          color: "var(--chart-3)",
           display: display(totalAssets),
         },
         {
@@ -68,7 +66,7 @@ export function Balance({
           term: "equity",
           type: "total",
           value: left,
-          color: TOTAL_COLOR,
+          color: "var(--chart-2)",
           display: display(left),
         },
       ]}
