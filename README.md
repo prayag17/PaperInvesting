@@ -10,10 +10,32 @@ Prices, movers and charts for stocks listed in India. Built with Next.js 16,
 shadcn/ui, TanStack Query and TradingView's
 [Lightweight Charts](https://github.com/tradingview/lightweight-charts).
 
+
+## Usage: 
+
+### 1. Using docker-compose:
+```yaml
+---
+services:
+  paperinvesting:
+    container_name: paperinvesting
+    image: ghcr.io/prayag17/paperinvesting:latest
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data:/app/.data # Persist data across container restarts
+    environment:
+      - NEXT_PUBLIC_PERSONAL_INSTANCE=false # Set to true if you want to run your own instance of PaperInvesting and enable more features
+    restart: unless-stopped
+```
+
+### 2. Dev instance:
 ```bash
 pnpm install
 pnpm dev
 ```
+### 3. Hosted instance:
+[🌐 link to hosted instance](https://paper-investing.vercel.app)
 
 There's nothing to configure: the data comes from Yahoo Finance, the NSE's
 published files and newspapers' RSS feeds, and needs no API key. Logos come from Financial Modeling Prep, also without a key, and stocks

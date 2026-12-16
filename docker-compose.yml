@@ -1,0 +1,12 @@
+---
+services:
+  paperinvesting:
+    container_name: paperinvesting
+    image: ghcr.io/prayag17/paperinvesting:latest
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data:/app/.data # Persist data across container restarts
+    environment:
+      - NEXT_PUBLIC_PERSONAL_INSTANCE=false # Set to true if you want to run your own instance of PaperInvesting and enable more features
+    restart: unless-stopped
