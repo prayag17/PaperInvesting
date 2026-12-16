@@ -31,6 +31,7 @@ export function Balance({
 
   return (
     <Waterfall
+      formatLeft={(value) => `${display(value)} left`}
       steps={[
         {
           label: "Everything it owns",

@@ -27,16 +27,25 @@ export function MoneyFlow({
   }
 
   const revenue = period.revenue!
+  const hundred = formatOutOfHundred(100, currency)
   return (
     <Waterfall
+      legend={{
+        left: `What's left of the ${hundred}`,
+        taken: "Taken by that step",
+        added: "Added by that step",
+      }}
+      formatLeft={(value) => `${formatOutOfHundred(value, currency)} left`}
       steps={steps.flatMap(({ amount, ...step }) => {
         const value = (amount / revenue) * 100
         if (step.type === "change" && Math.abs(value) < NEGLIGIBLE) return []
+        const display = formatOutOfHundred(value, currency)
         return [
           {
             ...step,
             value,
-            display: formatOutOfHundred(value, currency),
+            display:
+              step.type === "change" && value > 0 ? `+${display}` : display,
             note: formatAmount(amount, currency),
           },
         ]
